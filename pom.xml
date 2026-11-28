@@ -36,7 +36,7 @@
         -->
         <java.release>21</java.release>
         <maven.compiler.release>${java.release}</maven.compiler.release>
-        <paper.api.version>1.21.11-R0.1-SNAPSHOT</paper.api.version>
+        <paper.api.version>26.3.build.262-stable</paper.api.version>
     </properties>
 
     <repositories>
