@@ -1,0 +1,152 @@
+name: RenderfrostCore
+version: '${project.version}'
+main: dev.tasfiq.renderfrost.RenderfrostCore
+# "1.21" loads on every 1.21.x release and on newer versions (26.x and later).
+api-version: '1.21'
+authors: [Tasfiq]
+website: https://github.com/TasfiqSami/RenderfrostCore
+description: Permissions, punishments, chat moderation and Discord integration.
+load: STARTUP
+
+commands:
+  renderfrost:
+    description: RenderfrostCore administration.
+    usage: /<command> <reload|info>
+    aliases: [rf]
+    permission: renderfrost.admin
+  rfperms:
+    description: Manage permission groups, nodes and user assignments.
+    usage: /<command> help
+    aliases: [rperms, rfp]
+    permission: renderfrost.perms
+  ban:
+    description: Permanently ban a player.
+    usage: /<command> <player> [reason] [-s]
+    permission: renderfrost.ban
+  tempban:
+    description: Temporarily ban a player.
+    usage: /<command> <player> <duration> [reason] [-s]
+    permission: renderfrost.tempban
+  unban:
+    description: Remove a ban.
+    usage: /<command> <player> [reason] [-s]
+    permission: renderfrost.unban
+  mute:
+    description: Permanently mute a player.
+    usage: /<command> <player> [reason] [-s]
+    permission: renderfrost.mute
+  tempmute:
+    description: Temporarily mute a player.
+    usage: /<command> <player> <duration> [reason] [-s]
+    permission: renderfrost.tempmute
+  unmute:
+    description: Remove a mute.
+    usage: /<command> <player> [reason] [-s]
+    permission: renderfrost.unmute
+  kick:
+    description: Kick a player.
+    usage: /<command> <player> [reason] [-s]
+    permission: renderfrost.kick
+  warn:
+    description: Warn a player.
+    usage: /<command> <player> [reason] [-s]
+    permission: renderfrost.warn
+  history:
+    description: Show a player's punishment history.
+    usage: /<command> <player>
+    aliases: [punishments]
+    permission: renderfrost.history
+  clearchat:
+    description: Clear the public chat.
+    usage: /<command>
+    aliases: [cc]
+    permission: renderfrost.chat.clear
+  chatlock:
+    description: Lock or unlock the public chat.
+    usage: /<command>
+    aliases: [lockchat]
+    permission: renderfrost.chat.lock
+
+permissions:
+  renderfrost.admin:
+    description: Access to /renderfrost and every RenderfrostCore staff feature.
+    default: op
+    children:
+      renderfrost.perms: true
+      renderfrost.ban: true
+      renderfrost.tempban: true
+      renderfrost.unban: true
+      renderfrost.mute: true
+      renderfrost.tempmute: true
+      renderfrost.unmute: true
+      renderfrost.kick: true
+      renderfrost.warn: true
+      renderfrost.history: true
+      renderfrost.chat.clear: true
+      renderfrost.chat.lock: true
+      renderfrost.notify.silent: true
+      renderfrost.notify.banned_join: true
+      renderfrost.notify.muted: true
+      renderfrost.filter.notify: true
+      renderfrost.bypass.clearchat: true
+  renderfrost.perms:
+    description: Manage groups and permission nodes.
+    default: op
+  renderfrost.ban:
+    default: op
+  renderfrost.tempban:
+    default: op
+  renderfrost.unban:
+    default: op
+  renderfrost.mute:
+    default: op
+  renderfrost.tempmute:
+    default: op
+  renderfrost.unmute:
+    default: op
+  renderfrost.kick:
+    default: op
+  renderfrost.warn:
+    default: op
+  renderfrost.history:
+    default: op
+  renderfrost.chat.clear:
+    default: op
+  renderfrost.chat.lock:
+    default: op
+  renderfrost.notify.silent:
+    description: See silent (-s) punishments.
+    default: op
+  renderfrost.filter.notify:
+    description: Receive staff alerts when the chat filter blocks a message.
+    default: op
+  renderfrost.punish.exempt:
+    description: Cannot be punished by other staff.
+    default: false
+  renderfrost.bypass.profanity:
+    description: Ignore the profanity filter.
+    default: false
+  renderfrost.bypass.spam:
+    description: Ignore the anti-spam filter.
+    default: false
+  renderfrost.bypass.caps:
+    description: Ignore the anti-caps filter.
+    default: false
+  renderfrost.bypass.advertising:
+    description: Ignore the anti-advertising filter.
+    default: false
+  renderfrost.bypass.chatlock:
+    description: Chat while the chat is locked.
+    default: op
+  renderfrost.notify.banned_join:
+    description: Be told when a banned player tries to join.
+    default: op
+  renderfrost.notify.muted:
+    description: Be told when a muted player tries to chat.
+    default: op
+  renderfrost.bypass.clearchat:
+    description: Chat is not cleared for you by /clearchat.
+    default: op
+  renderfrost.chat.color:
+    description: Use & colour codes in chat messages.
+    default: false

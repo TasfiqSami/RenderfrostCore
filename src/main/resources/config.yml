@@ -1,0 +1,136 @@
+# ============================================================================
+#  RenderfrostCore  -  by Tasfiq
+#  Permissions, punishments, chat filter and Discord integration.
+#  Player facing text lives in messages.yml (LiteBans format).
+# ============================================================================
+
+# Used for $serverOrigin / $serverScope style variables and Discord footers.
+server-name: "Server"
+
+# Time zone used for $dateStart / $dateEnd. Examples: UTC, Asia/Dhaka, America/New_York
+timezone: "UTC"
+
+storage:
+  type: SQLITE            # SQLITE or MYSQL
+  sqlite-file: renderfrost.db
+  mysql:
+    host: localhost
+    port: 3306
+    database: renderfrost
+    username: root
+    password: ""
+    params: "useSSL=false&characterEncoding=utf8&autoReconnect=true"
+
+punishments:
+  # Look names up on Mojang when a player has never joined this server (premium accounts only).
+  mojang-lookup: true
+  # Commands a muted player cannot use (without the leading slash).
+  muted-blocked-commands: [msg, tell, w, whisper, r, reply, t, me, say, mail, emsg, etell, ewhisper]
+  max-reason-length: 256
+
+chat:
+  # Render public chat with the format in messages.yml (renderfrost.chat.format) using group prefixes/suffixes.
+  # Turn this off if another plugin already formats your chat.
+  format-enabled: true
+
+  profanity:
+    enabled: true
+    # OPs and anyone with renderfrost.filter.notify see which word was blocked.
+    notify-staff: true
+    # The player who tried to say it is told which word was blocked.
+    tell-player: true
+    # Also catch words split with spaces/symbols ("f u c k"). Only applied to strict-words.
+    strict-squash: true
+    # Endings accepted after a blocked word (so "fucking", "shits" are caught).
+    suffixes: [s, es, ed, er, ers, ing, in, y, ies]
+    # Blocked as whole words. Evasions like f.u.c.k, fuuuck, sh1t, $hit, b!tch are normalised first.
+    words:
+      - fuck
+      - shit
+      - bitch
+      - bastard
+      - asshole
+      - ass
+      - cunt
+      - dick
+      - pussy
+      - whore
+      - slut
+      - cock
+      - prick
+      - wanker
+      - twat
+      - motherfucker
+      - nigger
+      - nigga
+      - faggot
+      - fag
+      - retard
+      - dyke
+      - tranny
+      - kys
+    # Blocked even when broken up by spaces or symbols. Keep this short, it matches inside text.
+    strict-words: [fuck, motherfucker, nigger, nigga, faggot, cunt]
+    # Harmless words that must never be flagged.
+    whitelist: [scunthorpe, class, classic, assassin, assist, assume, bass, mass, pass, grass, glass, brass,
+                passage, passenger, assignment, assess, assembly, associate, hello, cockpit, cocktail,
+                peacock, shitake, dickens, analysis, bassist, massive, compass, embassy, harass]
+    # Extra regular expressions (case-insensitive) matched against the lower-cased message.
+    regex: []
+    # Optional automatic mute after repeated violations.
+    auto-mute:
+      enabled: false
+      violations: 3
+      within-seconds: 60
+      duration: 10m
+
+  spam:
+    enabled: true
+    cooldown-ms: 1000
+    block-repeats: true
+    repeat-window-seconds: 15
+
+  caps:
+    enabled: true
+    min-length: 8
+    max-percent: 60
+    action: LOWERCASE     # LOWERCASE or BLOCK
+
+  advertising:
+    enabled: true
+    # Domains/IPs that are allowed, e.g. your own server address.
+    whitelist: []
+
+discord:
+  enabled: true
+  # Bot token. You said you will hardcode it: put it in discord/BotToken.java (TOKEN constant) and rebuild,
+  # or set the RENDERFROST_DISCORD_TOKEN environment variable, or paste it here.
+  # Priority: BotToken.java > environment variable > this value.
+  # WARNING: never commit a real token to a public GitHub repo, Discord revokes leaked tokens within minutes.
+  token: ""
+  # Guild (server) ID. Slash commands register instantly there. Leave empty for global commands (up to 1 hour delay).
+  guild-id: ""
+  activity: "Renderfrost moderation"
+
+  channels:
+    # Every punishment (ban, tempban, mute, tempmute, kick, warn, unban, unmute) is posted here.
+    punishments: "1402575061579202580"
+    # Every blocked chat message is logged here.
+    profanity-log: "1389846692408459334"
+
+  # Also post silent (-s) punishments to the punishments channel.
+  announce-silent: true
+  # Slash command replies are only visible to the staff member who used them.
+  ephemeral-replies: true
+  avatar-url: "https://mc-heads.net/avatar/{uuid}/128"
+
+  # Who may use the slash commands. A user passes if ANY of these match.
+  permissions:
+    allow-discord-administrators: true
+    admin-user-ids: []
+    staff-role-ids: []
+
+  # /console runs a command as the server console. Off by default because it is full server control.
+  console-command:
+    enabled: false
+    allowed-user-ids: []
