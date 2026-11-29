@@ -173,6 +173,15 @@ public final class Database {
                     + "allowed INT NOT NULL,"
                     + "expiry BIGINT NOT NULL,"
                     + "PRIMARY KEY (uuid, node))" + tail);
+            st.execute("CREATE TABLE IF NOT EXISTS rf_ignores ("
+                    + "uuid VARCHAR(36) NOT NULL,"
+                    + "target_uuid VARCHAR(36) NOT NULL,"
+                    + "target_name VARCHAR(32) NOT NULL,"
+                    + "PRIMARY KEY (uuid, target_uuid))" + tail);
+            st.execute("CREATE TABLE IF NOT EXISTS rf_flags ("
+                    + "uuid VARCHAR(36) NOT NULL,"
+                    + "flag VARCHAR(32) NOT NULL,"
+                    + "PRIMARY KEY (uuid, flag))" + tail);
         }
         // CREATE INDEX IF NOT EXISTS is not portable to MySQL, so failures (index already exists) are ignored.
         for (String index : new String[]{

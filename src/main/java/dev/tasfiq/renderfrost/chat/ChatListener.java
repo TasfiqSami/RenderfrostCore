@@ -98,7 +98,7 @@ public final class ChatListener implements Listener {
             Optional<String> hit = profanity.find(text);
             if (hit.isPresent()) {
                 event.setCancelled(true);
-                blocked(player, text, hit.get(), "Profanity");
+                blocked(player, text, hit.get(), "Profanity", null);
                 return;
             }
         }
@@ -189,15 +189,19 @@ public final class ChatListener implements Listener {
     }
 
     /** A message was blocked for containing {@code word}. Tells the player, alerts staff, logs to Discord. */
-    private void blocked(Player player, String message, String word, String filter) {
+    void blocked(Player player, String message, String word, String filter, String messageKey) {
         Messages messages = plugin.messages();
         FileConfiguration config = plugin.getConfig();
         Map<String, String> vars = Messages.vars("player", player.getName(), "message", message, "word", word,
                 "filter", filter);
 
         if (config.getBoolean("chat.profanity.tell-player", true)) {
-            messages.send(player, "renderfrost.filter.blocked_player", vars);
-            messages.send(player, "renderfrost.filter.blocked_player_message", vars);
+            if (messageKey != null) {
+                messages.send(player, messageKey, vars);
+            } else {
+                messages.send(player, "renderfrost.filter.blocked_player", vars);
+                messages.send(player, "renderfrost.filter.blocked_player_message", vars);
+            }
         }
         if (config.getBoolean("chat.profanity.notify-staff", true)) {
             Bukkit.getScheduler().runTask(plugin, () -> {
