@@ -106,10 +106,11 @@ essentials:
 
 discord:
   enabled: true
-  # Bot token. You said you will hardcode it: put it in discord/BotToken.java (TOKEN constant) and rebuild,
-  # or set the RENDERFROST_DISCORD_TOKEN environment variable, or paste it here.
-  # Priority: BotToken.java > environment variable > this value.
-  # WARNING: never commit a real token to a public GitHub repo, Discord revokes leaked tokens within minutes.
+  # Bot token. Pick ONE way, the first one that is set wins:
+  #   1. Developers: hardcode it in discord/BotToken.java (TOKEN) and build your own jar.
+  #   2. Hosting panels: the RENDERFROST_DISCORD_TOKEN environment variable (or -Drenderfrost.discord.token=...).
+  #   3. Everyone else: paste it below, between the quotes.
+  # WARNING: never commit a real token to a public GitHub repo. Discord revokes leaked tokens within minutes.
   token: ""
   # Guild (server) ID. Slash commands register instantly there. Leave empty for global commands (up to 1 hour delay).
   guild-id: ""

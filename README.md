@@ -15,7 +15,7 @@ Output: `target/RenderfrostCore-1.0.0.jar`. The jar targets Java 21 bytecode on 
 ## Setup
 
 1. Drop the jar in `plugins/` and start the server once.
-2. Discord token: put it in `discord/BotToken.java` (`TOKEN`) and rebuild, or set the `RENDERFROST_DISCORD_TOKEN` environment variable, or `discord.token` in `config.yml`. Never push a real token to a public repo.
+2. Discord token, pick one (first one set wins): `discord.token` in `config.yml` (easiest), the `RENDERFROST_DISCORD_TOKEN` environment variable or `-Drenderfrost.discord.token`, or hardcode it in `discord/BotToken.java` (`TOKEN`) and build your own jar (for developers). The startup log says which source was used. Never push a real token to a public repo.
 3. Set `discord.guild-id` so slash commands appear instantly. Set `discord.channels.*` to your channel IDs.
 4. Invite the bot with the `bot` and `applications.commands` scopes. It needs permission to send messages in both channels.
 5. Allow staff to use the slash commands: `discord.permissions.staff-role-ids`, `admin-user-ids`, or Discord Administrator.

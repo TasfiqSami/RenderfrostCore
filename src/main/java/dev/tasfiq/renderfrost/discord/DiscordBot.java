@@ -90,6 +90,9 @@ public final class DiscordBot {
             return;
         }
         token = BotToken.resolve(plugin.getConfig());
+        if (!token.isEmpty()) {
+            plugin.getLogger().info("Discord bot token loaded from " + BotToken.source(plugin.getConfig()) + ".");
+        }
         if (token.isEmpty()) {
             plugin.getLogger().warning("No Discord bot token set. Put it in BotToken.java, the "
                     + "RENDERFROST_DISCORD_TOKEN environment variable or discord.token in config.yml.");
