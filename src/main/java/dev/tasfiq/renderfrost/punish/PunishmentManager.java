@@ -186,6 +186,7 @@ public final class PunishmentManager {
         String duration = p.isPermanent() ? m.forever() : m.duration(p.expires - now);
         String original = p.isPermanent() ? m.forever() : m.duration(p.expires - p.created);
         String serverName = plugin.getConfig().getString("server-name", "Server");
+        v.put("appeal", plugin.getConfig().getString("punishments.appeal", m.word("appeal-fallback", "")));
         v.put("id", String.valueOf(p.id));
         v.put("idRandom", Long.toString(p.id * 7919L + 104729L, 36));
         v.put("type", p.type.name().toLowerCase());

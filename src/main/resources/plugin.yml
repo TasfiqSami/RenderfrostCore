@@ -15,10 +15,126 @@ commands:
     aliases: [rf]
     permission: renderfrost.admin
   rfperms:
-    description: Manage permission groups, nodes and user assignments.
-    usage: /<command> help
+    description: Permissions dashboard - groups, nodes and ranks.
+    usage: /<command> [help]
     aliases: [rperms, rfp]
     permission: renderfrost.perms
+  rank:
+    description: Set a player's rank (optionally temporary).
+    usage: /<command> <player> <group> [duration]
+    permission: renderfrost.perms
+  help:
+    description: Clickable help for every command you can use.
+    usage: /<command> [category]
+    aliases: [rfhelp, commands, '?']
+  lookup:
+    description: Full moderation profile of a player.
+    usage: /<command> <player>
+    aliases: [lu]
+    permission: renderfrost.history
+  msg:
+    description: Send a private message.
+    usage: /<command> <player> <message>
+    aliases: [tell, w, whisper, m, pm, t]
+  reply:
+    description: Reply to your last private message.
+    usage: /<command> <message>
+    aliases: [r]
+  ignore:
+    description: Manage the players you ignore.
+    usage: /<command> [help|list|add|remove]
+  socialspy:
+    description: See other players' private messages.
+    usage: /<command>
+    aliases: [spy]
+    permission: renderfrost.socialspy
+  togglemsg:
+    description: Turn private messages on or off.
+    usage: /<command>
+    aliases: [tm, togglemessages, msgtoggle]
+  gamemode:
+    description: Change game mode.
+    usage: /<command> <mode> [player]
+    aliases: [gm, egm]
+  gmc:
+    description: Creative mode.
+    usage: /<command> [player]
+  gms:
+    description: Survival mode.
+    usage: /<command> [player]
+  gma:
+    description: Adventure mode.
+    usage: /<command> [player]
+  gmsp:
+    description: Spectator mode.
+    usage: /<command> [player]
+  fly:
+    description: Toggle flight.
+    usage: /<command> [player]
+  speed:
+    description: Change walk or fly speed.
+    usage: /<command> [walk|fly] <1-10> [player]
+  heal:
+    description: Restore health and hunger.
+    usage: /<command> [player]
+  feed:
+    description: Restore hunger.
+    usage: /<command> [player]
+    aliases: [eat]
+  god:
+    description: Toggle invulnerability.
+    usage: /<command> [player]
+    aliases: [godmode]
+  workbench:
+    description: Open a crafting table.
+    usage: /<command>
+    aliases: [wb, craft]
+  enderchest:
+    description: Open an ender chest.
+    usage: /<command> [player]
+    aliases: [ec, echest]
+  invsee:
+    description: View another player's inventory.
+    usage: /<command> <player>
+    aliases: [inv]
+  hat:
+    description: Wear the item in your hand.
+    usage: /<command>
+  repair:
+    description: Repair the held item or everything.
+    usage: /<command> [all]
+    aliases: [fix]
+  ping:
+    description: Show ping.
+    usage: /<command> [player]
+  seen:
+    description: When was a player last online?
+    usage: /<command> <player>
+  broadcast:
+    description: Announce a message.
+    usage: /<command> <message>
+    aliases: [bc, announce]
+  time:
+    description: Set the time.
+    usage: /<command> <day|noon|night|midnight|ticks>
+  day:
+    description: Set the time to day.
+    usage: /<command>
+  night:
+    description: Set the time to night.
+    usage: /<command>
+  weather:
+    description: Set the weather.
+    usage: /<command> <clear|rain|thunder> [seconds]
+  sun:
+    description: Clear weather.
+    usage: /<command>
+  rain:
+    description: Make it rain.
+    usage: /<command>
+  thunder:
+    description: Make it thunder.
+    usage: /<command>
   ban:
     description: Permanently ban a player.
     usage: /<command> <player> [reason] [-s]
@@ -89,6 +205,9 @@ permissions:
       renderfrost.notify.muted: true
       renderfrost.filter.notify: true
       renderfrost.bypass.clearchat: true
+      renderfrost.socialspy: true
+      renderfrost.msg.bypass: true
+      renderfrost.essentials.*: true
   renderfrost.perms:
     description: Manage groups and permission nodes.
     default: op
@@ -148,5 +267,70 @@ permissions:
     description: Chat is not cleared for you by /clearchat.
     default: op
   renderfrost.chat.color:
-    description: Use & colour codes in chat messages.
+    description: Use colour codes, hex and MiniMessage in chat, private messages and signs.
     default: false
+  renderfrost.msg.bypass:
+    description: Message players who ignore you or have messages off, and cannot be ignored.
+    default: op
+  renderfrost.socialspy:
+    description: Use /socialspy.
+    default: op
+  renderfrost.essentials.*:
+    description: Every essentials command.
+    default: op
+    children:
+      renderfrost.essentials.gamemode: true
+      renderfrost.essentials.gamemode.others: true
+      renderfrost.essentials.fly: true
+      renderfrost.essentials.fly.others: true
+      renderfrost.essentials.speed: true
+      renderfrost.essentials.speed.others: true
+      renderfrost.essentials.heal: true
+      renderfrost.essentials.heal.others: true
+      renderfrost.essentials.feed: true
+      renderfrost.essentials.feed.others: true
+      renderfrost.essentials.god: true
+      renderfrost.essentials.god.others: true
+      renderfrost.essentials.workbench: true
+      renderfrost.essentials.enderchest: true
+      renderfrost.essentials.enderchest.others: true
+      renderfrost.essentials.invsee: true
+      renderfrost.essentials.invsee.modify: true
+      renderfrost.essentials.hat: true
+      renderfrost.essentials.repair: true
+      renderfrost.essentials.repair.all: true
+      renderfrost.essentials.ping: true
+      renderfrost.essentials.ping.others: true
+      renderfrost.essentials.seen: true
+      renderfrost.essentials.broadcast: true
+      renderfrost.essentials.time: true
+      renderfrost.essentials.weather: true
+      renderfrost.essentials.silentjoin: true
+  renderfrost.essentials.gamemode: {default: op}
+  renderfrost.essentials.gamemode.others: {default: op}
+  renderfrost.essentials.fly: {default: op}
+  renderfrost.essentials.fly.others: {default: op}
+  renderfrost.essentials.speed: {default: op}
+  renderfrost.essentials.speed.others: {default: op}
+  renderfrost.essentials.heal: {default: op}
+  renderfrost.essentials.heal.others: {default: op}
+  renderfrost.essentials.feed: {default: op}
+  renderfrost.essentials.feed.others: {default: op}
+  renderfrost.essentials.god: {default: op}
+  renderfrost.essentials.god.others: {default: op}
+  renderfrost.essentials.workbench: {default: op}
+  renderfrost.essentials.enderchest: {default: op}
+  renderfrost.essentials.enderchest.others: {default: op}
+  renderfrost.essentials.invsee: {default: op}
+  renderfrost.essentials.invsee.modify: {default: op}
+  renderfrost.essentials.invsee.exempt: {default: false}
+  renderfrost.essentials.hat: {default: op}
+  renderfrost.essentials.repair: {default: op}
+  renderfrost.essentials.repair.all: {default: op}
+  renderfrost.essentials.ping: {default: true}
+  renderfrost.essentials.ping.others: {default: op}
+  renderfrost.essentials.seen: {default: op}
+  renderfrost.essentials.broadcast: {default: op}
+  renderfrost.essentials.time: {default: op}
+  renderfrost.essentials.weather: {default: op}
+  renderfrost.essentials.silentjoin: {default: false}

@@ -2,8 +2,12 @@ package dev.tasfiq.renderfrost.config;
 
 import dev.tasfiq.renderfrost.RenderfrostCore;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TextReplacementConfig;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.JoinConfiguration;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.Tag;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -20,36 +24,69 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
- * Renders messages in the LiteBans format so a LiteBans {@code messages.yml} works as it is:
+ * The message engine. One renderer understands every common format at the same time, so messages.yml can mix them:
  * <ul>
- *   <li>{@code &} colour codes, {@code &#RRGGBB} and bare {@code #RRGGBB} hex colours</li>
- *   <li>{@code $variables} (replaced as plain text, so player supplied text can never inject colours)</li>
- *   <li>{@code \n} as a line break</li>
- *   <li>{@code $base} and {@code $appealMessage} references</li>
+ *   <li>MiniMessage: {@code <gradient:#6EE7F9:#8B7BFF>Hi</gradient>}, {@code <hover>}, {@code <click>}, {@code <rainbow>}</li>
+ *   <li>Legacy: {@code &c}, {@code &l}, {@code &r} (and {@code §})</li>
+ *   <li>Hex: {@code &#RRGGBB}, {@code #RRGGBB}, {@code {#RRGGBB}}, {@code &x&R&R&G&G&B&B}, {@code <#RRGGBB>}</li>
+ *   <li>Placeholders: {@code {name}}, {@code %name%}, {@code $name} and {@code <rfv_name>}. They are inserted as
+ *       plain text, so player supplied text can never inject colours or click events.</li>
+ *   <li>Palette tags defined in messages.yml: {@code <primary>}, {@code <secondary>}, {@code <success>}, {@code <error>},
+ *       {@code <warn>}, {@code <info>}, {@code <accent>}, {@code <muted>}, {@code <text>}, {@code <dark>}</li>
  * </ul>
- * Keys missing from the server's file fall back to the file bundled in the jar.
+ * {@code messages-type} in config.yml: {@code auto} (everything, default), {@code minimessage} (no legacy codes) or
+ * {@code legacy} (only {@code &} codes, MiniMessage tags are shown as text).
  */
 public final class Messages {
 
-    private static final Pattern BARE_HEX = Pattern.compile("(?<![&\\w])#([0-9A-Fa-f]{6})");
-    private static final Pattern HOVER_RUN = Pattern.compile("\\{(?:hoverText|run):[^}]*}");
-    private static final LegacyComponentSerializer LEGACY =
-            LegacyComponentSerializer.builder().character('&').hexColors().build();
+    public enum Mode { AUTO, MINIMESSAGE, LEGACY }
+
+    private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
+
+    private static final Pattern HEX_X = Pattern.compile("(?i)&x(?:&[0-9a-f]){6}");
+    private static final Pattern HEX_AMP = Pattern.compile("(?i)&#([0-9a-f]{6})");
+    private static final Pattern HEX_BRACE = Pattern.compile("(?i)\\{#([0-9a-f]{6})}");
+    private static final Pattern HEX_BARE = Pattern.compile("(?<![<&:\\w#])#([0-9a-fA-F]{6})(?![0-9a-zA-Z])");
+    private static final Pattern LEGACY_CODE = Pattern.compile("(?i)&([0-9a-fk-or])");
+
+    private static final Pattern SAFE_VALUE = Pattern.compile("[A-Za-z0-9_.\\-]{1,40}");
+
+    private static final Map<String, String> DEFAULT_PALETTE = new LinkedHashMap<>();
+
+    static {
+        DEFAULT_PALETTE.put("primary", "#6EE7F9");
+        DEFAULT_PALETTE.put("secondary", "#8B7BFF");
+        DEFAULT_PALETTE.put("accent", "#F472B6");
+        DEFAULT_PALETTE.put("success", "#4ADE80");
+        DEFAULT_PALETTE.put("error", "#FF5C7A");
+        DEFAULT_PALETTE.put("warn", "#FFB84D");
+        DEFAULT_PALETTE.put("info", "#60A5FA");
+        DEFAULT_PALETTE.put("muted", "#7C8499");
+        DEFAULT_PALETTE.put("text", "#E6EAF5");
+        DEFAULT_PALETTE.put("dark", "#3B4256");
+    }
 
     private final RenderfrostCore plugin;
     private YamlConfiguration yaml = new YamlConfiguration();
+    private TagResolver palette = TagResolver.empty();
+    private Component prefix = Component.empty();
+    private Mode mode = Mode.AUTO;
 
     public Messages(RenderfrostCore plugin) {
         this.plugin = plugin;
     }
+
+    // ------------------------------------------------------------------ loading
 
     public void load() {
         File file = new File(plugin.getDataFolder(), "messages.yml");
@@ -67,30 +104,67 @@ public final class Messages {
             plugin.getLogger().warning("Could not read bundled messages.yml defaults: " + ex.getMessage());
         }
         this.yaml = loaded;
+
+        String type = plugin.getConfig().getString("messages-type", "auto").toLowerCase(Locale.ROOT);
+        this.mode = switch (type) {
+            case "minimessage", "mini" -> Mode.MINIMESSAGE;
+            case "legacy", "ampersand" -> Mode.LEGACY;
+            default -> Mode.AUTO;
+        };
+
+        List<TagResolver> tags = new ArrayList<>();
+        for (Map.Entry<String, String> e : DEFAULT_PALETTE.entrySet()) {
+            TextColor color = TextColor.fromHexString(yaml.getString("palette." + e.getKey(), e.getValue()));
+            if (color == null) {
+                color = TextColor.fromHexString(e.getValue());
+            }
+            tags.add(TagResolver.resolver(e.getKey(), Tag.styling(color)));
+        }
+        this.palette = TagResolver.resolver(tags);
+        this.prefix = Component.empty();
+        this.prefix = render(raw("prefix"), Map.of(), Map.of());
+    }
+
+    /** Kept for callers that pass user or group supplied text (prefixes, suffixes). */
+    public Component legacy(String text) {
+        return parse(text);
+    }
+
+    public Mode mode() {
+        return mode;
     }
 
     // ------------------------------------------------------------------ raw access
 
     public String raw(String key) {
         String value = yaml.getString(key);
-        return value == null ? "&cMissing message: " + key : value;
+        return value == null ? "<error>Missing message:</error> " + key : value;
     }
 
     public boolean has(String key) {
-        return yaml.getString(key) != null;
+        return yaml.getString(key) != null || yaml.isList(key);
     }
 
-    /** True when the message is configured as an empty string (LiteBans uses "" to disable a message). */
+    /** A message set to an empty string is disabled and never sent. */
     public boolean isDisabled(String key) {
         String value = yaml.getString(key);
-        return value != null && value.trim().isEmpty();
+        return value != null && value.trim().isEmpty() && !yaml.isList(key);
+    }
+
+    public List<String> rawList(String key) {
+        if (yaml.isList(key)) {
+            return yaml.getStringList(key);
+        }
+        List<String> single = new ArrayList<>();
+        single.add(raw(key));
+        return single;
     }
 
     // ------------------------------------------------------------------ rendering
 
-    /** Legacy {@code &} text (with hex) to a component, no variables. */
-    public Component legacy(String text) {
-        return LEGACY.deserialize(BARE_HEX.matcher(text == null ? "" : text).replaceAll("&#$1"));
+    /** Any supported format to a component, no placeholders. */
+    public Component parse(String text) {
+        return render(text, Map.of(), Map.of());
     }
 
     public Component render(String template, Map<String, String> vars) {
@@ -98,50 +172,129 @@ public final class Messages {
     }
 
     public Component render(String template, Map<String, String> vars, Map<String, Component> components) {
-        String s = template
-                .replace("$base", stripNewline(raw("banned_message_base")))
-                .replace("$appealMessage", stripNewline(raw("banned_message_appeal_message")));
-        s = HOVER_RUN.matcher(s).replaceAll("");
-        s = s.replace("\\n", "\n");
-        s = stripNewline(s);
-        Component result = legacy(s);
-
-        if (vars.isEmpty() && components.isEmpty()) {
-            return result;
+        String s = template == null ? "" : template;
+        if (mode == Mode.LEGACY) {
+            s = s.replace("<", "\\<");
         }
-        String names = java.util.stream.Stream.concat(vars.keySet().stream(), components.keySet().stream())
-                .sorted(Comparator.comparingInt(String::length).reversed())
-                .map(Pattern::quote)
-                .collect(Collectors.joining("|"));
-        Pattern pattern = Pattern.compile("\\$(" + names + ")");
-        return result.replaceText(TextReplacementConfig.builder()
-                .match(pattern)
-                .replacement((match, builder) -> {
-                    String name = match.group(1);
-                    Component component = components.get(name);
-                    if (component != null) {
-                        return component;
-                    }
-                    String value = vars.get(name);
-                    return Component.text(value == null ? "" : value);
-                })
-                .build());
+
+        List<String> names = new ArrayList<>(vars.keySet());
+        names.addAll(components.keySet());
+        names.sort(Comparator.comparingInt(String::length).reversed());
+
+        if (!names.isEmpty()) {
+            StringBuilder alternation = new StringBuilder();
+            for (String name : names) {
+                String tag = "<rfv_" + sanitize(name) + ">";
+                s = s.replace("{" + name + "}", tag).replace("%" + name + "%", tag);
+                if (alternation.length() > 0) {
+                    alternation.append('|');
+                }
+                alternation.append(Pattern.quote(name));
+            }
+            Matcher dollar = Pattern.compile("\\$(" + alternation + ")").matcher(s);
+            s = dollar.replaceAll(r -> Matcher.quoteReplacement("<rfv_" + sanitize(r.group(1)) + ">"));
+        }
+        s = s.replace("{prefix}", "<prefix>").replace("%prefix%", "<prefix>");
+        s = s.replace("\\n", "\n");
+
+        if (mode != Mode.MINIMESSAGE) {
+            s = convertLegacy(s);
+        }
+
+        TagResolver.Builder builder = TagResolver.builder();
+        builder.resolver(palette);
+        builder.resolver(Placeholder.component("prefix", prefix));
+        for (Map.Entry<String, String> e : vars.entrySet()) {
+            String value = e.getValue() == null ? "" : e.getValue();
+            String tagName = "rfv_" + sanitize(e.getKey());
+            // Plain identifiers (names, ids, numbers) are inserted as parsed text so they also work inside tag
+            // arguments such as <click:run_command:"/ignore remove %target%">. Everything else stays unparsed.
+            builder.resolver(SAFE_VALUE.matcher(value).matches()
+                    ? Placeholder.parsed(tagName, value) : Placeholder.unparsed(tagName, value));
+        }
+        for (Map.Entry<String, Component> e : components.entrySet()) {
+            builder.resolver(Placeholder.component("rfv_" + sanitize(e.getKey()), e.getValue()));
+        }
+        return MM.deserialize(s, builder.build());
     }
 
+    private static String sanitize(String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
+    }
+
+    /** Rewrites & codes and every hex notation as MiniMessage so one parser handles the whole string. */
+    private static String convertLegacy(String input) {
+        String s = input.replace('§', '&');
+        s = HEX_X.matcher(s).replaceAll(r -> "<#" + r.group().replaceAll("[^0-9a-fA-F]", "") + ">");
+        s = HEX_AMP.matcher(s).replaceAll("<#$1>");
+        s = HEX_BRACE.matcher(s).replaceAll("<#$1>");
+        s = HEX_BARE.matcher(s).replaceAll("<#$1>");
+        return LEGACY_CODE.matcher(s).replaceAll(r -> {
+            char c = Character.toLowerCase(r.group(1).charAt(0));
+            String tag = switch (c) {
+                case '0' -> "<reset><black>";
+                case '1' -> "<reset><dark_blue>";
+                case '2' -> "<reset><dark_green>";
+                case '3' -> "<reset><dark_aqua>";
+                case '4' -> "<reset><dark_red>";
+                case '5' -> "<reset><dark_purple>";
+                case '6' -> "<reset><gold>";
+                case '7' -> "<reset><gray>";
+                case '8' -> "<reset><dark_gray>";
+                case '9' -> "<reset><blue>";
+                case 'a' -> "<reset><green>";
+                case 'b' -> "<reset><aqua>";
+                case 'c' -> "<reset><red>";
+                case 'd' -> "<reset><light_purple>";
+                case 'e' -> "<reset><yellow>";
+                case 'f' -> "<reset><white>";
+                case 'k' -> "<obfuscated>";
+                case 'l' -> "<bold>";
+                case 'm' -> "<strikethrough>";
+                case 'n' -> "<underlined>";
+                case 'o' -> "<italic>";
+                default -> "<reset>";
+            };
+            return Matcher.quoteReplacement(tag);
+        });
+    }
+
+    // ------------------------------------------------------------------ convenience
+
     public Component message(String key, Map<String, String> vars) {
-        return render(raw(key), vars);
+        return render(raw(key), vars, Map.of());
     }
 
     public Component message(String key) {
-        return render(raw(key), Map.of());
+        return render(raw(key), Map.of(), Map.of());
     }
 
-    /** Sends a message unless it was disabled with an empty string. */
+    public Component message(String key, Map<String, String> vars, Map<String, Component> components) {
+        return render(raw(key), vars, components);
+    }
+
+    /** A list message joined into one multi line component. */
+    public Component lines(String key, Map<String, String> vars) {
+        List<Component> parts = new ArrayList<>();
+        for (String line : rawList(key)) {
+            parts.add(render(line, vars, Map.of()));
+        }
+        return Component.join(JoinConfiguration.newlines(), parts);
+    }
+
+    public Component lines(String key, Map<String, String> vars, Map<String, Component> components) {
+        List<Component> parts = new ArrayList<>();
+        for (String line : rawList(key)) {
+            parts.add(render(line, vars, components));
+        }
+        return Component.join(JoinConfiguration.newlines(), parts);
+    }
+
     public void send(CommandSender target, String key, Map<String, String> vars) {
         if (isDisabled(key)) {
             return;
         }
-        target.sendMessage(message(key, vars));
+        target.sendMessage(yaml.isList(key) ? lines(key, vars) : message(key, vars));
     }
 
     public void send(CommandSender target, String key) {
@@ -152,78 +305,65 @@ public final class Messages {
         return PLAIN.serialize(component);
     }
 
-    /** Message as plain text, colours removed. Used for console logs and Discord. */
-    public String plain(String key, Map<String, String> vars) {
-        return plain(message(key, vars));
+    /** Plain {placeholder} replacement for Discord text (Discord markdown, not game formatting). */
+    public String discord(String key, Map<String, String> vars) {
+        String out = raw(key);
+        for (Map.Entry<String, String> e : vars.entrySet()) {
+            out = out.replace("{" + e.getKey() + "}", e.getValue() == null ? "" : e.getValue());
+        }
+        return out;
     }
 
-    private static String stripNewline(String text) {
-        String s = text;
-        while (s.endsWith("\n")) {
-            s = s.substring(0, s.length() - 1);
-        }
-        return s;
+    public String word(String key, String fallback) {
+        return yaml.getString("words." + key, fallback);
     }
 
     // ------------------------------------------------------------------ durations and dates
 
     public String forever() {
-        return yaml.getString("duration.forever", "forever");
+        return word("permanent", "Permanent");
     }
 
     public String expired() {
-        return yaml.getString("duration.expired", "expired");
+        return word("expired", "Expired");
     }
 
-    /** Formats a length of time the way LiteBans does: "20 days, 5 hours, 2 minutes". */
+    /** Compact duration: "2d 5h 3m". Shows at most three units. */
     public String duration(long millis) {
         if (millis <= 0) {
             return expired();
         }
         long seconds = millis / 1000L;
         long[] sizes = {31536000L, 2592000L, 604800L, 86400L, 3600L, 60L, 1L};
-        String[] names = {"year", "month", "week", "day", "hour", "minute", "second"};
-        String format = yaml.getString("duration.format", "%d %s");
-        String separator = yaml.getString("duration.separator", ", ");
+        String[] keys = {"year", "month", "week", "day", "hour", "minute", "second"};
+        String[] defaults = {"y", "mo", "w", "d", "h", "m", "s"};
         List<String> parts = new ArrayList<>();
-        for (int i = 0; i < sizes.length; i++) {
+        for (int i = 0; i < sizes.length && parts.size() < 3; i++) {
             long amount = seconds / sizes[i];
             if (amount > 0) {
                 seconds -= amount * sizes[i];
-                String unit = yaml.getString("duration." + names[i] + (amount == 1 ? "" : "s"),
-                        names[i] + (amount == 1 ? "" : "s"));
-                parts.add(String.format(format, amount, unit));
+                parts.add(amount + yaml.getString("units." + keys[i], defaults[i]));
             }
         }
-        return parts.isEmpty() ? String.format(format, 0L, yaml.getString("duration.seconds", "seconds"))
-                : String.join(separator, parts);
+        return parts.isEmpty() ? "0" + yaml.getString("units.second", "s") : String.join(" ", parts);
     }
 
     public String date(long millis) {
-        return date(millis, yaml.getString("time_format", "yyyy-MM-dd"));
-    }
-
-    public String historyDate(long millis) {
-        return date(millis, yaml.getString("history_time_format", "yyyy-MM-dd"));
-    }
-
-    private String date(long millis, String pattern) {
+        String pattern = yaml.getString("words.date-format", "yyyy-MM-dd HH:mm z");
         SimpleDateFormat format;
         try {
             format = new SimpleDateFormat(pattern);
         } catch (IllegalArgumentException ex) {
-            format = new SimpleDateFormat("yyyy-MM-dd");
+            format = new SimpleDateFormat("yyyy-MM-dd HH:mm z");
         }
-        String zone = plugin.getConfig().getString("timezone", "UTC");
         try {
-            format.setTimeZone(TimeZone.getTimeZone(ZoneId.of(zone)));
+            format.setTimeZone(TimeZone.getTimeZone(ZoneId.of(plugin.getConfig().getString("timezone", "UTC"))));
         } catch (Exception ex) {
             format.setTimeZone(TimeZone.getTimeZone("UTC"));
         }
         return format.format(new Date(millis));
     }
 
-    /** Convenience for building variable maps. */
     public static Map<String, String> vars(String... keyValues) {
         Map<String, String> map = new HashMap<>();
         for (int i = 0; i + 1 < keyValues.length; i += 2) {

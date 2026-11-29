@@ -79,6 +79,45 @@ public final class DiscordComponents {
         return o;
     }
 
+    /** A row of up to five buttons. {@code style}: 1 primary, 2 secondary, 3 success, 4 danger. */
+    public static JsonObject actionRow(JsonObject... buttons) {
+        JsonObject o = new JsonObject();
+        o.addProperty("type", 1);
+        JsonArray components = new JsonArray();
+        for (JsonObject b : buttons) {
+            components.add(b);
+        }
+        o.add("components", components);
+        return o;
+    }
+
+    public static JsonObject button(int style, String label, String emoji, String customId) {
+        JsonObject o = new JsonObject();
+        o.addProperty("type", 2);
+        o.addProperty("style", style);
+        o.addProperty("label", label.length() > 80 ? label.substring(0, 80) : label);
+        o.addProperty("custom_id", customId.length() > 100 ? customId.substring(0, 100) : customId);
+        if (emoji != null && !emoji.isBlank()) {
+            JsonObject e = new JsonObject();
+            e.addProperty("name", emoji);
+            o.add("emoji", e);
+        }
+        return o;
+    }
+
+    /** Parses "#RRGGBB" into an int, or returns the fallback. */
+    public static int color(String hex, int fallback) {
+        if (hex == null) {
+            return fallback;
+        }
+        String h = hex.startsWith("#") ? hex.substring(1) : hex;
+        try {
+            return Integer.parseInt(h, 16) & 0xFFFFFF;
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
     private static String limit(String s) {
         if (s == null || s.isEmpty()) {
             return "​";

@@ -51,6 +51,7 @@ public final class PunishCommands implements CommandExecutor, TabCompleter {
             case "unban" -> remove(sender, args, PunishmentType.BAN, "command.ban.unban_usage", "default_unban_reason");
             case "unmute" -> remove(sender, args, PunishmentType.MUTE, "command.mute.unmute_usage", "default_unmute_reason");
             case "history" -> history(sender, args);
+            case "lookup" -> lookup(sender, args);
             default -> {
                 return false;
             }
@@ -215,6 +216,78 @@ public final class PunishCommands implements CommandExecutor, TabCompleter {
             messages().send(sender, "internal_error");
             return null;
         });
+    }
+
+    // ------------------------------------------------------------------ lookup
+
+    private void lookup(CommandSender sender, String[] args) {
+        if (args.length < 1) {
+            messages().send(sender, "command.lookup.usage");
+            return;
+        }
+        plugin.profiles().resolve(args[0]).thenCompose(found -> {
+            if (found.isEmpty()) {
+                return java.util.concurrent.CompletableFuture.completedFuture(new Object[]{null, List.<Punishment>of()});
+            }
+            return plugin.punishments().history(found.get().uuid(), 500)
+                    .thenApply(list -> new Object[]{found.get(), list});
+        }).thenAcceptAsync(pair -> {
+            if (pair[0] == null) {
+                messages().send(sender, "command.history.error_no_user");
+                return;
+            }
+            @SuppressWarnings("unchecked")
+            List<Punishment> list = (List<Punishment>) pair[1];
+            var profile = (dev.tasfiq.renderfrost.util.ProfileResolver.Profile) pair[0];
+            int bans = 0;
+            int mutes = 0;
+            int warns = 0;
+            int kicks = 0;
+            Punishment activeBan = plugin.punishments().activeBan(profile.uuid());
+            Punishment activeMute = plugin.punishments().activeMute(profile.uuid());
+            for (Punishment p : list) {
+                switch (p.type) {
+                    case BAN -> bans++;
+                    case MUTE -> mutes++;
+                    case WARN -> warns++;
+                    case KICK -> kicks++;
+                }
+            }
+            Messages m = messages();
+            Map<String, Component> states = Map.of(
+                    "banState", stateOf(activeBan),
+                    "muteState", stateOf(activeMute));
+            sender.sendMessage(m.render(m.raw("command.lookup.card"), Messages.vars(
+                    "target", profile.name(),
+                    "uuid", profile.uuid().toString(),
+                    "bans", String.valueOf(bans),
+                    "mutes", String.valueOf(mutes),
+                    "warns", String.valueOf(warns),
+                    "kicks", String.valueOf(kicks),
+                    "online", org.bukkit.Bukkit.getPlayer(profile.uuid()) != null ? m.raw("words.yes") : m.raw("words.no")), states));
+            int shown = 0;
+            for (Punishment p : list) {
+                if (shown++ >= 5) {
+                    break;
+                }
+                sender.sendMessage(historyEntry(p));
+            }
+            if (!list.isEmpty()) {
+                sender.sendMessage(m.render(m.raw("command.lookup.more"), Messages.vars("target", profile.name())));
+            }
+        }, plugin.mainThread()).exceptionally(ex -> {
+            messages().send(sender, "internal_error");
+            return null;
+        });
+    }
+
+    private Component stateOf(Punishment active) {
+        Messages m = messages();
+        if (active == null) {
+            return m.message("command.lookup.state-none");
+        }
+        return m.message(active.isPermanent() ? "command.lookup.state-permanent" : "command.lookup.state-active",
+                plugin.punishments().vars(active));
     }
 
     private Component historyEntry(Punishment p) {

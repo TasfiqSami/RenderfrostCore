@@ -26,9 +26,9 @@ import java.util.OptionalLong;
  */
 public final class DiscordCommandHandler {
 
-    private static final int GREEN = 0x57F287;
-    private static final int RED = 0xED4245;
-    private static final int BLURPLE = 0x5865F2;
+    private static final int GREEN = 0x4ADE80;
+    private static final int RED = 0xFF5C7A;
+    private static final int BLURPLE = 0x8B7BFF;
 
     private final RenderfrostCore plugin;
     private final DiscordBot bot;
@@ -51,6 +51,8 @@ public final class DiscordCommandHandler {
         all.add(command("kick", "Kick an online player", player(), reason(false), silent()));
         all.add(command("warn", "Warn a player", player(), reason(true), silent()));
         all.add(command("history", "Show a player's punishment history", player()));
+        all.add(command("lookup", "Account type, status and active punishments of a player", player()));
+        all.add(command("help", "How to use the RenderfrostCore commands"));
         if (console) {
             JsonObject cmd = option("command", "Command to run as the console (no leading slash)", 3, true);
             cmd.addProperty("max_length", 200);
@@ -116,6 +118,10 @@ public final class DiscordCommandHandler {
             autocomplete(interaction);
             return;
         }
+        if (type == 3) {
+            component(interaction);
+            return;
+        }
         if (type != 2) {
             return;
         }
@@ -126,7 +132,7 @@ public final class DiscordCommandHandler {
 
         JsonObject member = interaction.has("member") && interaction.get("member").isJsonObject()
                 ? interaction.getAsJsonObject("member") : null;
-        boolean ephemeral = plugin.getConfig().getBoolean("discord.ephemeral-replies", true);
+        boolean ephemeral = ephemeral(name);
 
         JsonObject defer = new JsonObject();
         defer.addProperty("type", 5);
@@ -145,6 +151,10 @@ public final class DiscordCommandHandler {
     }
 
     private void process(String token, String name, JsonObject data, JsonObject member) {
+        if (name.equals("help")) {
+            help(token);
+            return;
+        }
         if (member == null || !member.has("user")) {
             reply(token, false, "no_permission", Map.of());
             return;
@@ -170,9 +180,200 @@ public final class DiscordCommandHandler {
             case "unban" -> remove(token, actor, options, PunishmentType.BAN);
             case "unmute" -> remove(token, actor, options, PunishmentType.MUTE);
             case "history" -> history(token, options);
+            case "lookup" -> lookup(token, options);
             case "console" -> console(token, userId, username, options);
             default -> reply(token, false, "unknown_command", Map.of());
         }
+    }
+
+    // ------------------------------------------------------------------ ephemeral + buttons
+
+    /**
+     * Whether replies to a command (or to buttons, name "buttons") are only visible to the person who used it.
+     * Per command: discord.ephemeral.commands.&lt;name&gt;; otherwise discord.ephemeral.default.
+     */
+    private boolean ephemeral(String name) {
+        FileConfiguration config = plugin.getConfig();
+        String path = "discord.ephemeral.commands." + name;
+        if (config.contains(path)) {
+            return config.getBoolean(path);
+        }
+        return config.getBoolean("discord.ephemeral.default", config.getBoolean("discord.ephemeral-replies", true));
+    }
+
+    /** Message component (button) clicks: rf:history:Name, rf:revoke:ban|mute:Name, rf:warn:Name, rf:mute:Name:10m. */
+    private void component(JsonObject interaction) {
+        String id = interaction.get("id").getAsString();
+        String token = interaction.get("token").getAsString();
+        JsonObject data = interaction.getAsJsonObject("data");
+        String customId = data.has("custom_id") ? data.get("custom_id").getAsString() : "";
+        if (!customId.startsWith(DiscordBridge.BUTTON_PREFIX + ":")) {
+            return;
+        }
+        JsonObject member = interaction.has("member") && interaction.get("member").isJsonObject()
+                ? interaction.getAsJsonObject("member") : null;
+
+        JsonObject defer = new JsonObject();
+        defer.addProperty("type", 5);
+        if (ephemeral("buttons")) {
+            JsonObject flags = new JsonObject();
+            flags.addProperty("flags", DiscordComponents.FLAG_EPHEMERAL);
+            defer.add("data", flags);
+        }
+        bot.request("POST", "/interactions/" + id + "/" + token + "/callback", defer)
+                .thenRun(() -> processButton(token, customId, member))
+                .exceptionally(error -> {
+                    plugin.getLogger().warning("Could not answer Discord button: " + DiscordBot.rootMessage(error));
+                    return null;
+                });
+    }
+
+    private static Map<String, JsonElement> opts(String... pairs) {
+        Map<String, JsonElement> map = new HashMap<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            map.put(pairs[i], new com.google.gson.JsonPrimitive(pairs[i + 1]));
+        }
+        return map;
+    }
+
+    private void processButton(String token, String customId, JsonObject member) {
+        if (member == null || !member.has("user")) {
+            reply(token, false, "no_permission", Map.of());
+            return;
+        }
+        JsonObject user = member.getAsJsonObject("user");
+        String userId = user.get("id").getAsString();
+        if (!allowed(member, userId)) {
+            reply(token, false, "no_permission", Map.of());
+            return;
+        }
+        Actor actor = Actor.discord(user.get("username").getAsString());
+        String[] parts = customId.split(":");
+        String quickReason = plugin.messages().raw("renderfrost.discord.quick_reason");
+        try {
+            switch (parts[1]) {
+                case "history" -> history(token, opts("player", parts[2]));
+                case "revoke" -> remove(token, actor, opts("player", parts[3]),
+                        parts[2].equals("ban") ? PunishmentType.BAN : PunishmentType.MUTE);
+                case "warn" -> issue(token, actor, opts("player", parts[2], "reason", quickReason), PunishmentType.WARN, false);
+                case "mute" -> issue(token, actor, opts("player", parts[2], "duration", parts.length > 3 ? parts[3] : "10m",
+                        "reason", quickReason), PunishmentType.MUTE, true);
+                default -> reply(token, false, "bad_button", Map.of());
+            }
+        } catch (ArrayIndexOutOfBoundsException ex) {
+            reply(token, false, "bad_button", Map.of());
+        }
+    }
+
+    // ------------------------------------------------------------------ help + lookup
+
+    private void help(String token) {
+        var m = plugin.messages();
+        boolean console = plugin.getConfig().getBoolean("discord.console-command.enabled", false);
+        JsonArray children = new JsonArray();
+        children.add(DiscordComponents.text("## " + m.raw("renderfrost.discord.title.help") + "\n"
+                + m.raw("renderfrost.discord.help.intro")));
+        children.add(DiscordComponents.separator(true));
+        children.add(DiscordComponents.text(m.raw("renderfrost.discord.help.moderation")));
+        children.add(DiscordComponents.separator(false));
+        children.add(DiscordComponents.text(m.raw("renderfrost.discord.help.info")));
+        if (console) {
+            children.add(DiscordComponents.separator(false));
+            children.add(DiscordComponents.text(m.raw("renderfrost.discord.help.console")));
+        }
+        children.add(DiscordComponents.separator(true));
+        children.add(DiscordComponents.text(m.raw("renderfrost.discord.help.tips")));
+        JsonObject container = new JsonObject();
+        container.addProperty("type", 17);
+        container.addProperty("accent_color", DiscordComponents.color("#6EE7F9", BLURPLE));
+        container.add("components", children);
+        edit(token, DiscordComponents.message(false, container));
+    }
+
+    private void lookup(String token, Map<String, JsonElement> options) {
+        String typed = string(options, "player");
+        plugin.profiles().resolve(typed).thenCompose(found -> {
+            if (found.isEmpty()) {
+                return java.util.concurrent.CompletableFuture.completedFuture(new Object[]{null, null, null});
+            }
+            var profile = found.get();
+            var historyFuture = plugin.punishments().history(profile.uuid(), 50);
+            var avatarFuture = plugin.avatars().avatar(profile.uuid(), profile.name());
+            return historyFuture.thenCombine(avatarFuture, (list, url) -> new Object[]{profile, list, url});
+        }).thenAccept(triple -> {
+            if (triple[0] == null) {
+                reply(token, false, "unknown_player", Messages.vars("player", typed));
+                return;
+            }
+            @SuppressWarnings("unchecked")
+            List<Punishment> list = (List<Punishment>) triple[1];
+            lookupReply(token, (dev.tasfiq.renderfrost.util.ProfileResolver.Profile) triple[0], list, (String) triple[2]);
+        }).exceptionally(error -> {
+            reply(token, false, "internal", Map.of());
+            return null;
+        });
+    }
+
+    private void lookupReply(String token, dev.tasfiq.renderfrost.util.ProfileResolver.Profile profile,
+                             List<Punishment> list, String avatar) {
+        var m = plugin.messages();
+        var uuid = profile.uuid();
+        String account;
+        if (uuid.getMostSignificantBits() == 0L) {
+            account = m.raw("renderfrost.discord.lookup.account_bedrock");
+        } else if (uuid.version() == 4) {
+            account = m.raw("renderfrost.discord.lookup.account_premium");
+        } else {
+            account = m.raw("renderfrost.discord.lookup.account_offline");
+        }
+        boolean online = plugin.profiles().onlineNames().stream().anyMatch(n -> n.equalsIgnoreCase(profile.name()));
+        String none = m.raw("renderfrost.discord.lookup.none");
+
+        Punishment ban = plugin.punishments().activeBan(uuid);
+        Punishment mute = plugin.punishments().activeMute(uuid);
+        int bans = 0;
+        int mutes = 0;
+        int warns = 0;
+        int kicks = 0;
+        for (Punishment p : list) {
+            switch (p.type) {
+                case BAN -> bans++;
+                case MUTE -> mutes++;
+                case WARN -> warns++;
+                default -> kicks++;
+            }
+        }
+        JsonObject head = DiscordComponents.section(avatar,
+                "## " + m.raw("renderfrost.discord.title.lookup"),
+                "**" + Text.escapeDiscord(profile.name()) + "**  " + m.raw("renderfrost.discord.lookup." + (online ? "online" : "offline"))
+                        + "\n-# `" + uuid + "`");
+        String facts = "🧬 **Account**  " + account + "\n"
+                + "⛔ **Ban**  " + activeLine(ban, none) + "\n"
+                + "🔇 **Mute**  " + activeLine(mute, none);
+        String counts = m.discord("renderfrost.discord.lookup.counts", Messages.vars("bans", String.valueOf(bans),
+                "mutes", String.valueOf(mutes), "warns", String.valueOf(warns), "kicks", String.valueOf(kicks)));
+
+        List<JsonObject> children = new java.util.ArrayList<>();
+        children.add(head);
+        children.add(DiscordComponents.separator(true));
+        children.add(DiscordComponents.text(facts));
+        children.add(DiscordComponents.text(counts));
+        if (plugin.getConfig().getBoolean("discord.buttons.enabled", true)) {
+            children.add(DiscordComponents.separator(false));
+            children.add(DiscordComponents.actionRow(DiscordComponents.button(2,
+                    m.raw("renderfrost.discord.button.history"), "📜", DiscordBridge.BUTTON_PREFIX + ":history:" + profile.name())));
+        }
+        int color = ban != null ? 0xFF5C7A : mute != null ? 0xFFB84D : 0x6EE7F9;
+        edit(token, DiscordComponents.message(false, DiscordComponents.container(color, children.toArray(new JsonObject[0]))));
+    }
+
+    private String activeLine(Punishment p, String none) {
+        if (p == null) {
+            return none;
+        }
+        String when = p.isPermanent() ? plugin.messages().forever() : "<t:" + (p.expires / 1000) + ":R>";
+        return "`#" + p.id + "` " + when + "\n> " + Text.escapeDiscord(Text.truncate(
+                p.reason == null || p.reason.isBlank() ? "-" : p.reason, 120));
     }
 
     // ------------------------------------------------------------------ permission

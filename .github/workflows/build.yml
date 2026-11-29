@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, modernize]
   pull_request:
   workflow_dispatch:
 
@@ -25,7 +25,15 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
       - name: Build
-        run: mvn -B -ntp clean package
+        run: |
+          set -o pipefail
+          mvn -B -ntp clean package 2>&1 | tee build.log
+      - name: Show compiler errors
+        if: failure()
+        run: |
+          grep -E '^\[ERROR\] .*\.java' build.log | sort -u | head -60 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done
       - name: Upload jar
         if: matrix.java == 25
         uses: actions/upload-artifact@v4

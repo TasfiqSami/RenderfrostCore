@@ -7,18 +7,27 @@ import dev.tasfiq.renderfrost.punish.Punishment;
 import dev.tasfiq.renderfrost.punish.PunishmentType;
 import dev.tasfiq.renderfrost.util.Text;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Builds the Components V2 messages for punishments and chat filter hits and posts them to the configured channels. */
+/**
+ * Builds the Components V2 messages for punishments and chat filter hits and posts them to the configured channels.
+ * Every card has the player's head (from {@link dev.tasfiq.renderfrost.util.AvatarService}, with a fallback head for
+ * cracked names) and, when {@code discord.buttons.enabled} is true, quick action buttons for staff.
+ */
 public final class DiscordBridge {
 
-    private static final int RED = 0xED4245;
-    private static final int DARK_RED = 0xA12D2F;
-    private static final int ORANGE = 0xFAA61A;
-    private static final int YELLOW = 0xFEE75C;
-    private static final int GREEN = 0x57F287;
-    private static final int PINK = 0xEB459E;
+    /** custom_id prefix for every button this plugin creates. */
+    public static final String BUTTON_PREFIX = "rf";
+
+    private static final int RED = 0xFF5C7A;
+    private static final int DARK_RED = 0xC2415D;
+    private static final int ORANGE = 0xFFB84D;
+    private static final int YELLOW = 0xFDE68A;
+    private static final int GREEN = 0x4ADE80;
+    private static final int PINK = 0xF472B6;
 
     private final RenderfrostCore plugin;
 
@@ -34,9 +43,8 @@ public final class DiscordBridge {
         return m().raw("renderfrost.discord.label." + key);
     }
 
-    private String avatar(UUID uuid) {
-        String template = plugin.getConfig().getString("discord.avatar-url", "https://mc-heads.net/avatar/{uuid}/128");
-        return template.replace("{uuid}", uuid.toString());
+    private boolean buttonsEnabled() {
+        return plugin.getConfig().getBoolean("discord.buttons.enabled", true);
     }
 
     private static String source(String actorSource) {
@@ -53,17 +61,19 @@ public final class DiscordBridge {
         if (p.silent && !plugin.getConfig().getBoolean("discord.announce-silent", true)) {
             return;
         }
-        post("discord.channels.punishments", build(p, false, p.silent));
+        plugin.avatars().avatar(p.uuid, p.name)
+                .thenAccept(url -> post("discord.channels.punishments", build(p, false, p.silent, url)));
     }
 
     public void removal(Punishment p, boolean silent) {
         if (silent && !plugin.getConfig().getBoolean("discord.announce-silent", true)) {
             return;
         }
-        post("discord.channels.punishments", build(p, true, silent));
+        plugin.avatars().avatar(p.uuid, p.name)
+                .thenAccept(url -> post("discord.channels.punishments", build(p, true, silent, url)));
     }
 
-    private JsonObject build(Punishment p, boolean removal, boolean silent) {
+    private JsonObject build(Punishment p, boolean removal, boolean silent, String avatar) {
         String titleKey;
         int color;
         if (removal) {
@@ -96,54 +106,90 @@ public final class DiscordBridge {
         if (reason == null || reason.isBlank()) {
             reason = label("no_reason");
         }
+        long when = (removal && p.removedAt > 0 ? p.removedAt : p.created) / 1000;
 
-        StringBuilder details = new StringBuilder();
-        details.append("**").append(label("staff")).append("**\n").append(Text.escapeDiscord(staff)).append("\n\n");
-        details.append("**").append(label("reason")).append("**\n> ").append(Text.escapeDiscord(reason));
+        StringBuilder facts = new StringBuilder();
+        facts.append(label("staff_icon")).append(" **").append(label("staff")).append("**  ")
+                .append(Text.escapeDiscord(staff == null ? "-" : staff)).append('\n');
+        facts.append(label("time_icon")).append(" **").append(label("when")).append("**  <t:").append(when)
+                .append(":f> • <t:").append(when).append(":R>");
+        if (!removal && p.type.isRemovable()) {
+            facts.append('\n').append(label("duration_icon")).append(" **").append(label("duration")).append("**  ");
+            if (p.isPermanent()) {
+                facts.append(label("permanent"));
+            } else {
+                facts.append(m().duration(p.expires - p.created)).append("  •  ").append(label("expires"))
+                        .append(" <t:").append(p.expires / 1000).append(":R>");
+            }
+        }
 
-        JsonObject head = DiscordComponents.section(avatar(p.uuid),
+        JsonObject head = DiscordComponents.section(avatar,
                 "## " + m().raw("renderfrost.discord.title." + titleKey),
-                "**" + label("player") + "**\n`" + p.name + "`");
+                "**" + Text.escapeDiscord(p.name) + "**\n-# `" + p.uuid + "`");
 
         String footer = "-# RenderfrostCore • " + source(p.actorSource) + (silent ? " • " + label("silent") : "")
                 + " • " + label("id") + " #" + p.id;
 
-        JsonObject container;
-        if (!removal && p.type.isRemovable()) {
-            StringBuilder timing = new StringBuilder();
-            if (p.isPermanent()) {
-                timing.append("**").append(label("duration")).append("**\n").append(label("permanent"));
-            } else {
-                timing.append("**").append(label("duration")).append("**\n")
-                        .append(m().duration(p.expires - p.created)).append("\n\n")
-                        .append("**").append(label("expires")).append("**\n<t:").append(p.expires / 1000)
-                        .append(":F> (<t:").append(p.expires / 1000).append(":R>)");
+        List<JsonObject> children = new ArrayList<>();
+        children.add(head);
+        children.add(DiscordComponents.separator(true));
+        children.add(DiscordComponents.text(facts.toString()));
+        children.add(DiscordComponents.text("**" + label("reason_icon") + " " + label("reason") + "**\n> "
+                + Text.escapeDiscord(reason)));
+        children.add(DiscordComponents.separator(false));
+        children.add(DiscordComponents.text(footer));
+
+        if (buttonsEnabled()) {
+            List<JsonObject> buttons = new ArrayList<>();
+            buttons.add(DiscordComponents.button(2, m().raw("renderfrost.discord.button.history"), "📜",
+                    BUTTON_PREFIX + ":history:" + p.name));
+            if (!removal && p.type.isRemovable() && p.isActive(System.currentTimeMillis())) {
+                buttons.add(DiscordComponents.button(4, m().raw("renderfrost.discord.button.revoke_"
+                                + p.type.name().toLowerCase(Locale.ROOT)), "↩️",
+                        BUTTON_PREFIX + ":revoke:" + p.type.name().toLowerCase(Locale.ROOT) + ":" + p.name));
             }
-            container = DiscordComponents.container(color, head, DiscordComponents.separator(true),
-                    DiscordComponents.text(details.toString()), DiscordComponents.text(timing.toString()),
-                    DiscordComponents.separator(false), DiscordComponents.text(footer));
-        } else {
-            container = DiscordComponents.container(color, head, DiscordComponents.separator(true),
-                    DiscordComponents.text(details.toString()),
-                    DiscordComponents.separator(false), DiscordComponents.text(footer));
+            children.add(DiscordComponents.actionRow(buttons.toArray(new JsonObject[0])));
         }
-        return DiscordComponents.message(false, container);
+        return DiscordComponents.message(false, DiscordComponents.container(color, children.toArray(new JsonObject[0])));
     }
 
     // ------------------------------------------------------------------ chat filter
 
     public void profanity(String playerName, UUID uuid, String message, String word, String filter) {
+        plugin.avatars().avatar(uuid, playerName)
+                .thenAccept(url -> post("discord.channels.profanity-log", buildProfanity(playerName, uuid, message, word, filter, url)));
+    }
+
+    private JsonObject buildProfanity(String playerName, UUID uuid, String message, String word, String filter, String avatar) {
         long now = System.currentTimeMillis() / 1000;
-        JsonObject head = DiscordComponents.section(avatar(uuid),
+        JsonObject head = DiscordComponents.section(avatar,
                 "## " + m().raw("renderfrost.discord.title.profanity"),
-                "**" + label("player") + "**\n`" + playerName + "`");
-        String info = "**" + label("word") + "**\n`" + word.replace("`", "'") + "`\n\n**" + label("filter") + "**\n" + filter;
-        String said = "**" + label("message") + "**\n> " + Text.escapeDiscord(Text.truncate(message, 600));
-        String footer = "-# RenderfrostCore • " + label("blocked") + " • <t:" + now + ":R>";
-        JsonObject container = DiscordComponents.container(PINK, head, DiscordComponents.separator(true),
-                DiscordComponents.text(info), DiscordComponents.text(said),
-                DiscordComponents.separator(false), DiscordComponents.text(footer));
-        post("discord.channels.profanity-log", DiscordComponents.message(false, container));
+                "**" + Text.escapeDiscord(playerName) + "**\n-# `" + uuid + "`");
+        String info = label("word_icon") + " **" + label("word") + "**  `" + word.replace("`", "'") + "`\n"
+                + label("filter_icon") + " **" + label("filter") + "**  " + filter + "\n"
+                + label("time_icon") + " **" + label("when") + "**  <t:" + now + ":R>";
+        String said = "**" + label("message_icon") + " " + label("message") + "**\n> "
+                + Text.escapeDiscord(Text.truncate(message, 600));
+        String footer = "-# RenderfrostCore • " + label("blocked");
+
+        List<JsonObject> children = new ArrayList<>();
+        children.add(head);
+        children.add(DiscordComponents.separator(true));
+        children.add(DiscordComponents.text(info));
+        children.add(DiscordComponents.text(said));
+        children.add(DiscordComponents.separator(false));
+        children.add(DiscordComponents.text(footer));
+        if (buttonsEnabled()) {
+            String quick = plugin.getConfig().getString("discord.buttons.quick-mute-duration", "10m");
+            children.add(DiscordComponents.actionRow(
+                    DiscordComponents.button(2, m().raw("renderfrost.discord.button.history"), "📜",
+                            BUTTON_PREFIX + ":history:" + playerName),
+                    DiscordComponents.button(3, m().raw("renderfrost.discord.button.warn"), "⚠️",
+                            BUTTON_PREFIX + ":warn:" + playerName),
+                    DiscordComponents.button(4, m().raw("renderfrost.discord.button.quickmute").replace("{duration}", quick),
+                            "🔇", BUTTON_PREFIX + ":mute:" + playerName + ":" + quick)));
+        }
+        return DiscordComponents.message(false, DiscordComponents.container(PINK, children.toArray(new JsonObject[0])));
     }
 
     // ------------------------------------------------------------------ transport

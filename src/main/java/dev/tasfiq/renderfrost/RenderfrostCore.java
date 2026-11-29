@@ -2,6 +2,9 @@ package dev.tasfiq.renderfrost;
 
 import dev.tasfiq.renderfrost.chat.ChatCommands;
 import dev.tasfiq.renderfrost.chat.ChatListener;
+import dev.tasfiq.renderfrost.chat.ContentListener;
+import dev.tasfiq.renderfrost.chat.PrivateMessages;
+import dev.tasfiq.renderfrost.essentials.EssentialsCommands;
 import dev.tasfiq.renderfrost.chat.ProfanityFilter;
 import dev.tasfiq.renderfrost.config.Messages;
 import dev.tasfiq.renderfrost.discord.DiscordBot;
@@ -35,6 +38,7 @@ public final class RenderfrostCore extends JavaPlugin {
     private ProfanityFilter profanity;
     private ChatListener chat;
     private DiscordBridge discordBridge;
+    private dev.tasfiq.renderfrost.util.AvatarService avatars;
     private DiscordBot discord;
 
     @Override
@@ -65,8 +69,9 @@ public final class RenderfrostCore extends JavaPlugin {
         }
 
         profanity = new ProfanityFilter(getLogger());
-        profanity.load(getConfig());
+        profanity.load(getConfig(), wordlist());
         chat = new ChatListener(this, profanity);
+        avatars = new dev.tasfiq.renderfrost.util.AvatarService(this);
         discordBridge = new DiscordBridge(this);
         discord = new DiscordBot(this);
 
@@ -74,13 +79,29 @@ public final class RenderfrostCore extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(permissions, this);
         Bukkit.getPluginManager().registerEvents(new PunishmentListener(this), this);
         Bukkit.getPluginManager().registerEvents(chat, this);
+        Bukkit.getPluginManager().registerEvents(new ContentListener(this, profanity, chat), this);
+        PrivateMessages privateMessages = new PrivateMessages(this, chat, profanity);
+        Bukkit.getPluginManager().registerEvents(privateMessages, this);
+        EssentialsCommands essentials = new EssentialsCommands(this);
+        Bukkit.getPluginManager().registerEvents(essentials, this);
 
         PunishCommands punishCommands = new PunishCommands(this);
-        for (String name : List.of("ban", "tempban", "unban", "mute", "tempmute", "unmute", "kick", "warn", "history")) {
+        for (String name : List.of("ban", "tempban", "unban", "mute", "tempmute", "unmute", "kick", "warn", "history", "lookup")) {
             bind(name, punishCommands, punishCommands);
         }
         PermissionCommand permissionCommand = new PermissionCommand(this, permissions);
         bind("rfperms", permissionCommand, permissionCommand);
+        bind("rank", permissionCommand, permissionCommand);
+        for (String name : List.of("msg", "reply", "ignore", "socialspy", "togglemsg")) {
+            bind(name, privateMessages, privateMessages);
+        }
+        for (String name : List.of("gamemode", "gmc", "gms", "gma", "gmsp", "fly", "speed", "heal", "feed", "god",
+                "workbench", "enderchest", "invsee", "hat", "repair", "ping", "seen", "broadcast", "time", "day",
+                "night", "weather", "sun", "rain", "thunder")) {
+            bind(name, essentials, essentials);
+        }
+        HelpCommand help = new HelpCommand(this);
+        bind("help", help, help);
         ChatCommands chatCommands = new ChatCommands(this, chat);
         bind("clearchat", chatCommands, null);
         bind("chatlock", chatCommands, null);
@@ -109,6 +130,13 @@ public final class RenderfrostCore extends JavaPlugin {
         }
     }
 
+    private final List<PluginCommand> bound = new java.util.ArrayList<>();
+
+    private void applyPermissionMessage(PluginCommand command) {
+        command.permissionMessage(messages.message("no-permission", Messages.vars("permission",
+                command.getPermission() == null ? "" : command.getPermission())));
+    }
+
     private void bind(String name, CommandExecutor executor, TabCompleter completer) {
         PluginCommand command = getCommand(name);
         if (command == null) {
@@ -116,16 +144,28 @@ public final class RenderfrostCore extends JavaPlugin {
             return;
         }
         command.setExecutor(executor);
+        applyPermissionMessage(command);
+        bound.add(command);
         if (completer != null) {
             command.setTabCompleter(completer);
         }
+    }
+
+    /** wordlist.yml from the data folder (copied from the jar on first start). */
+    public org.bukkit.configuration.file.FileConfiguration wordlist() {
+        java.io.File file = new java.io.File(getDataFolder(), "wordlist.yml");
+        if (!file.exists()) {
+            saveResource("wordlist.yml", false);
+        }
+        return org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
     }
 
     /** Reloads config.yml, messages.yml and the profanity lists. The Discord token and storage need a restart. */
     public void reloadAll() {
         reloadConfig();
         messages.load();
-        profanity.load(getConfig());
+        profanity.load(getConfig(), wordlist());
+        bound.forEach(this::applyPermissionMessage);
     }
 
     /** Runs on the server main thread. */
@@ -157,6 +197,10 @@ public final class RenderfrostCore extends JavaPlugin {
 
     public PunishmentManager punishments() {
         return punishments;
+    }
+
+    public dev.tasfiq.renderfrost.util.AvatarService avatars() {
+        return avatars;
     }
 
     public DiscordBridge discordBridge() {

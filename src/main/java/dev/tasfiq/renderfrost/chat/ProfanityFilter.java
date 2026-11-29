@@ -43,7 +43,11 @@ public final class ProfanityFilter {
         this.logger = logger;
     }
 
-    public void load(FileConfiguration config) {
+    /**
+     * @param config the plugin config (switches and extra words under chat.profanity)
+     * @param lists  wordlist.yml (the large built in lists)
+     */
+    public void load(FileConfiguration config, FileConfiguration lists) {
         words.clear();
         strictWords.clear();
         whitelist.clear();
@@ -54,29 +58,53 @@ public final class ProfanityFilter {
         String suffixGroup = suffixes.isEmpty() ? "" : "(?:" + String.join("|", suffixes.stream()
                 .map(s -> Pattern.quote(s.toLowerCase(Locale.ROOT))).toList()) + ")?";
 
-        for (String word : config.getStringList("chat.profanity.words")) {
+        Set<String> seen = new HashSet<>();
+        // English words accept endings (fucking, shits). Banglish and international words are matched exactly.
+        addWords(lists.getStringList("words"), suffixGroup, seen);
+        addWords(config.getStringList("chat.profanity.words"), suffixGroup, seen);
+        addWords(lists.getStringList("banglish"), "", seen);
+        addWords(lists.getStringList("international"), "", seen);
+        addWords(config.getStringList("chat.profanity.extra-words"), "", seen);
+
+        Set<String> strictSeen = new HashSet<>();
+        for (String word : concat(lists.getStringList("strict"), lists.getStringList("strict-banglish"),
+                config.getStringList("chat.profanity.strict-words"))) {
             String letters = lettersOnly(word);
-            if (!letters.isEmpty()) {
-                words.add(new Entry(word.toLowerCase(Locale.ROOT),
-                        Pattern.compile("^" + stretch(letters) + suffixGroup + "$"), null));
-            }
-        }
-        for (String word : config.getStringList("chat.profanity.strict-words")) {
-            String letters = lettersOnly(word);
-            if (!letters.isEmpty()) {
+            if (letters.length() >= 4 && strictSeen.add(letters)) {
                 strictWords.add(new Entry(word.toLowerCase(Locale.ROOT), null, Pattern.compile(stretch(letters))));
             }
         }
-        for (String word : config.getStringList("chat.profanity.whitelist")) {
+        for (String word : concat(lists.getStringList("whitelist"), config.getStringList("chat.profanity.whitelist"))) {
             whitelist.add(lettersOnly(word));
         }
-        for (String regex : config.getStringList("chat.profanity.regex")) {
+        for (String regex : concat(lists.getStringList("regex"), config.getStringList("chat.profanity.regex"))) {
             try {
                 regexes.add(Pattern.compile(regex, Pattern.CASE_INSENSITIVE));
             } catch (PatternSyntaxException ex) {
                 logger.warning("Ignoring invalid profanity regex '" + regex + "': " + ex.getDescription());
             }
         }
+        logger.info("Chat filter loaded: " + words.size() + " words, " + strictWords.size() + " strict, "
+                + whitelist.size() + " whitelisted.");
+    }
+
+    private void addWords(List<String> list, String suffixGroup, Set<String> seen) {
+        for (String word : list) {
+            String letters = lettersOnly(word);
+            if (!letters.isEmpty() && seen.add(letters + "|" + suffixGroup)) {
+                words.add(new Entry(word.toLowerCase(Locale.ROOT),
+                        Pattern.compile("^" + stretch(letters) + suffixGroup + "$"), null));
+            }
+        }
+    }
+
+    @SafeVarargs
+    private static List<String> concat(List<String>... lists) {
+        List<String> all = new ArrayList<>();
+        for (List<String> list : lists) {
+            all.addAll(list);
+        }
+        return all;
     }
 
     private static String lettersOnly(String word) {
@@ -130,8 +158,9 @@ public final class ProfanityFilter {
         }
         String base = clean(message);
 
-        for (boolean oneIsL : new boolean[]{false, true}) {
-            String text = leet(base, oneIsL);
+        // Three readings: leetspeak with 1=i, leetspeak with 1=l, and digits simply deleted (f4uck -> fuck).
+        String[] readings = {leet(base, false), leet(base, true), base.replaceAll("[0-9]", "")};
+        for (String text : readings) {
 
             for (String chunk : text.split("\\s+")) {
                 String merged = chunk.replaceAll("[^a-z*]", "");
