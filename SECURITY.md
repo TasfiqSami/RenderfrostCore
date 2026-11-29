@@ -6,7 +6,7 @@ Only the latest release receives fixes.
 
 ## Reporting a vulnerability
 
-Please do **not** open a public issue. Use GitHub's private vulnerability reporting on the **Security** tab of this repository, or email **tasfiqahmedsami@gmail.com**. Include steps to reproduce and the plugin version. You will get a reply within a few days.
+Please do **not** open a public issue. Use GitHub's private vulnerability reporting on the **Security** tab of this repository, or email **contact@tasfiqahmed.com*. Include steps to reproduce and the plugin version. You will get a reply within a few days.
 
 ## Things worth knowing
 
