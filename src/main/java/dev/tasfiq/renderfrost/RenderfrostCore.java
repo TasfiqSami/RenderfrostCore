@@ -38,6 +38,7 @@ public final class RenderfrostCore extends JavaPlugin {
     private ProfanityFilter profanity;
     private ChatListener chat;
     private DiscordBridge discordBridge;
+    private dev.tasfiq.renderfrost.util.AvatarService avatars;
     private DiscordBot discord;
 
     @Override
@@ -70,6 +71,7 @@ public final class RenderfrostCore extends JavaPlugin {
         profanity = new ProfanityFilter(getLogger());
         profanity.load(getConfig(), wordlist());
         chat = new ChatListener(this, profanity);
+        avatars = new dev.tasfiq.renderfrost.util.AvatarService(this);
         discordBridge = new DiscordBridge(this);
         discord = new DiscordBot(this);
 
@@ -195,6 +197,10 @@ public final class RenderfrostCore extends JavaPlugin {
 
     public PunishmentManager punishments() {
         return punishments;
+    }
+
+    public dev.tasfiq.renderfrost.util.AvatarService avatars() {
+        return avatars;
     }
 
     public DiscordBridge discordBridge() {

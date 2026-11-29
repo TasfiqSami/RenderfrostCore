@@ -263,19 +263,29 @@ renderfrost:
       ban: '🔨 Player Banned'
       tempban: '⏳ Player Temp-Banned'
       mute: '🔇 Player Muted'
-      tempmute: '🔇 Player Temp-Muted'
+      tempmute: '🤐 Player Temp-Muted'
       kick: '👢 Player Kicked'
       warn: '⚠️ Player Warned'
       unban: '✅ Player Unbanned'
       unmute: '🔊 Player Unmuted'
-      profanity: '🤬 Blocked Message'
+      profanity: '🚫 Blocked Message'
       history: '📜 Punishment History'
+      lookup: '🔎 Player Lookup'
+      help: '✨ RenderfrostCore Help'
     label:
       player: 'Player'
       staff: 'Staff'
+      staff_icon: '🛡️'
+      time_icon: '🕒'
+      duration_icon: '⏳'
+      reason_icon: '📝'
+      word_icon: '🧩'
+      filter_icon: '🧱'
+      message_icon: '💬'
+      when: 'When'
       reason: 'Reason'
       duration: 'Duration'
-      expires: 'Expires'
+      expires: 'expires'
       permanent: 'Permanent'
       no_reason: 'No reason given'
       silent: 'Silent'
@@ -283,16 +293,56 @@ renderfrost:
       word: 'Blocked word'
       filter: 'Filter'
       message: 'Message'
-      blocked: 'Blocked'
+      blocked: 'Blocked by the chat filter'
+    button:
+      history: 'History'
+      revoke_ban: 'Unban'
+      revoke_mute: 'Unmute'
+      warn: 'Warn'
+      quickmute: 'Mute {duration}'
+    quick_reason: 'Chat filter violation (quick action from Discord)'
     ok:
-      ban: '✅ **{player}** has been banned. Duration: {duration} (ID #{id})'
-      mute: '✅ **{player}** has been muted. Duration: {duration} (ID #{id})'
+      ban: '✅ **{player}** has been banned. Duration: **{duration}** (ID #{id})'
+      mute: '✅ **{player}** has been muted. Duration: **{duration}** (ID #{id})'
       kick: '✅ **{player}** has been kicked.'
       warn: '✅ **{player}** has been warned (ID #{id}).'
       unban: '✅ **{player}** has been unbanned.'
       unmute: '✅ **{player}** has been unmuted.'
-    history_empty: '**{player}** has no punishment history.'
+    history_empty: '✅ **{player}** has a clean record.'
     console_ok: '✅ Ran `{command}` as the console.'
+    lookup:
+      account_premium: 'Java • premium'
+      account_offline: 'Java • offline / cracked'
+      account_bedrock: 'Bedrock (Floodgate)'
+      online: '🟢 Online'
+      offline: '⚫ Offline'
+      none: 'None'
+      counts: '🔨 **{bans}** bans  •  🔇 **{mutes}** mutes  •  ⚠️ **{warns}** warns  •  👢 **{kicks}** kicks'
+    help:
+      intro: 'Slash commands for staff. Pick a command, fill in the player and you are done. Player names autocomplete from who is online.'
+      moderation: |-
+        **Moderation**
+        `/ban` `player` `[reason]` `[silent]` — permanent ban
+        `/tempban` `player` `duration` `[reason]` — temporary ban
+        `/unban` `player` `[reason]` — lift a ban
+        `/mute` `player` `[reason]` — permanent mute
+        `/tempmute` `player` `duration` `[reason]` — temporary mute
+        `/unmute` `player` `[reason]` — lift a mute
+        `/kick` `player` `[reason]` — kick an online player
+        `/warn` `player` `reason` — warn a player
+      info: |-
+        **Information**
+        `/history` `player` — full punishment history
+        `/lookup` `player` — account type, status, active punishments
+        `/help` — this page
+      console: |-
+        **Admin**
+        `/console` `command` — run a command as the server console (off by default)
+      tips: |-
+        **Good to know**
+        • Durations: `30m` `12h` `7d` `2w` `1mo` `1y`, or combined like `1d12h`
+        • Punishment cards have **History** and **Undo** buttons, and the chat filter log has **Warn** and **Quick mute**
+        • Staff access is set in `discord.permissions` in config.yml
     error:
       no_permission: '❌ You do not have permission to use this command.'
       unknown_command: '❌ Unknown command.'
@@ -306,6 +356,7 @@ renderfrost:
       internal: '❌ Something went wrong. Check the server console.'
       console_disabled: '❌ The /console command is disabled in config.yml.'
       console_failed: '❌ The server did not recognise `{command}`.'
+      bad_button: '❌ This button is no longer valid.'
 
 # ───────────────────────────── private messages ─────────────────────────────
 # Placeholders: %target% %player% %message% %page% %max-page% %index%

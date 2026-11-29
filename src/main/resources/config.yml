@@ -1,8 +1,12 @@
 # ============================================================================
 #  RenderfrostCore  -  by Tasfiq
 #  Permissions, punishments, chat filter and Discord integration.
-#  Player facing text lives in messages.yml (LiteBans format).
+#  Player facing text lives in messages.yml, the word lists in wordlist.yml.
 # ============================================================================
+
+# How messages.yml is parsed:  auto = MiniMessage + & codes + hex, all at once (recommended)
+#                              minimessage = MiniMessage only      legacy = & codes only
+messages-type: auto
 
 # Used for $serverOrigin / $serverScope style variables and Discord footers.
 server-name: "Server"
@@ -27,6 +31,11 @@ punishments:
   # Commands a muted player cannot use (without the leading slash).
   muted-blocked-commands: [msg, tell, w, whisper, r, reply, t, me, say, mail, emsg, etell, ewhisper]
   max-reason-length: 256
+  # Where banned/muted players are told to appeal (shown on the ban screen).
+  appeal: "discord.gg/yourserver"
+  # Muted players cannot edit signs or write in books.
+  muted-block-signs: true
+  muted-block-books: true
 
 chat:
   # Render public chat with the format in messages.yml (renderfrost.chat.format) using group prefixes/suffixes.
@@ -39,42 +48,16 @@ chat:
     notify-staff: true
     # The player who tried to say it is told which word was blocked.
     tell-player: true
-    # Also catch words split with spaces/symbols ("f u c k"). Only applied to strict-words.
+    # Also catch long words split with spaces/symbols ("f u c k", "m a d a r c h o d").
     strict-squash: true
     # Endings accepted after a blocked word (so "fucking", "shits" are caught).
     suffixes: [s, es, ed, er, ers, ing, in, y, ies]
-    # Blocked as whole words. Evasions like f.u.c.k, fuuuck, sh1t, $hit, b!tch are normalised first.
-    words:
-      - fuck
-      - shit
-      - bitch
-      - bastard
-      - asshole
-      - ass
-      - cunt
-      - dick
-      - pussy
-      - whore
-      - slut
-      - cock
-      - prick
-      - wanker
-      - twat
-      - motherfucker
-      - nigger
-      - nigga
-      - faggot
-      - fag
-      - retard
-      - dyke
-      - tranny
-      - kys
-    # Blocked even when broken up by spaces or symbols. Keep this short, it matches inside text.
-    strict-words: [fuck, motherfucker, nigger, nigga, faggot, cunt]
-    # Harmless words that must never be flagged.
-    whitelist: [scunthorpe, class, classic, assassin, assist, assume, bass, mass, pass, grass, glass, brass,
-                passage, passenger, assignment, assess, assembly, associate, hello, cockpit, cocktail,
-                peacock, shitake, dickens, analysis, bassist, massive, compass, embassy, harass]
+    # The big lists (English, Banglish, 15+ other languages, whitelist) live in wordlist.yml.
+    # Add your own words here, they are merged in. Evasions (f.u.c.k, f4uck, fu ck, fuuuck) are handled for you.
+    extra-words: []
+    words: []
+    strict-words: []
+    whitelist: []
     # Extra regular expressions (case-insensitive) matched against the lower-cased message.
     regex: []
     # Optional automatic mute after repeated violations.
@@ -83,6 +66,14 @@ chat:
       violations: 3
       within-seconds: 60
       duration: 10m
+
+  # The word filter also checks signs, written books and anvil renames.
+  signs:
+    enabled: true
+  books:
+    enabled: true
+  anvil:
+    enabled: true
 
   spam:
     enabled: true
@@ -100,6 +91,18 @@ chat:
     enabled: true
     # Domains/IPs that are allowed, e.g. your own server address.
     whitelist: []
+
+messaging:
+  # /msg, /r and friends
+  block-when-muted: true
+  filter: true            # run the word filter on private messages
+  log-to-console: false
+  sound: true
+
+essentials:
+  join-messages:
+    enabled: true         # custom join/quit messages from messages.yml
+    first-join: true      # special message for first time players
 
 discord:
   enabled: true
@@ -120,9 +123,46 @@ discord:
 
   # Also post silent (-s) punishments to the punishments channel.
   announce-silent: true
-  # Slash command replies are only visible to the staff member who used them.
-  ephemeral-replies: true
-  avatar-url: "https://mc-heads.net/avatar/{uuid}/128"
+  # "Only you can see this" replies. true = only the person who ran the command sees the answer.
+  # Set a command to false to show its answer to everyone in the channel.
+  ephemeral:
+    default: true
+    buttons: true         # answers to button clicks
+    commands:
+      help: true
+      history: true
+      lookup: true
+      ban: false          # announce bans publicly in the channel
+      tempban: false
+      unban: false
+      mute: false
+      tempmute: false
+      unmute: false
+      kick: false
+      warn: false
+      console: true
+
+  # Quick action buttons under punishment cards and chat filter logs. Staff only.
+  buttons:
+    enabled: true
+    quick-mute-duration: 10m
+
+  # Player heads. Components V2 cannot render skins by itself, so a head image API is used.
+  # Premium players use their UUID, cracked/Bedrock names are checked against Mojang, and anyone without a
+  # premium account gets a stable pseudo random head from fallback-heads (same player, same head).
+  avatar:
+    enabled: true
+    cache-minutes: 360
+    uuid-providers:
+      - "https://mc-heads.net/avatar/{uuid}/128.png"
+      - "https://crafatar.com/avatars/{uuid}?size=128&overlay"
+      - "https://minotar.net/helm/{uuid}/128.png"
+    name-providers:
+      - "https://mc-heads.net/avatar/{name}/128.png"
+      - "https://minotar.net/helm/{name}/128.png"
+    fallback-heads: [MHF_Steve, MHF_Alex, MHF_Creeper, MHF_Zombie, MHF_Enderman, MHF_Villager, MHF_Pig, MHF_Cow, MHF_Chicken, MHF_Golem, MHF_Blaze, MHF_Slime]
+    # Used only when every API is unreachable.
+    default: "https://mc-heads.net/avatar/MHF_Steve/128.png"
 
   # Who may use the slash commands. A user passes if ANY of these match.
   permissions:
