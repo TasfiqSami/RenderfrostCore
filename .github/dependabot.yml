@@ -4,7 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    labels: [dependencies]
+    ignore:
+      # The plugin targets Minecraft 1.21.11 and newer with a 1.21 API. Bump this by hand when you raise the target.
+      - dependency-name: io.papermc.paper:paper-api
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    labels: [dependencies]

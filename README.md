@@ -1,8 +1,21 @@
 # RenderfrostCore
 
+[![Build](https://github.com/TasfiqSami/RenderfrostCore/actions/workflows/build.yml/badge.svg)](https://github.com/TasfiqSami/RenderfrostCore/actions/workflows/build.yml)
+[![CodeQL](https://github.com/TasfiqSami/RenderfrostCore/actions/workflows/codeql.yml/badge.svg)](https://github.com/TasfiqSami/RenderfrostCore/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/TasfiqSami/RenderfrostCore)](https://github.com/TasfiqSami/RenderfrostCore/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 By Tasfiq. One Paper plugin for a vanilla SMP: permission groups, punishments, chat/sign/book filtering, private messages, a handful of Essentials-style utilities and a Discord bot built on Components V2.
 
 Minecraft 1.21.11 and newer (26.x). Java 21 or newer.
+
+## What changed in 1.1.0
+
+1.1.0 is a major rewrite of 1.0.0. The short version: a new message engine and a fully redesigned set of messages (hex palette), private messages, Essentials-style utilities for vanilla SMP, a filter that also covers signs, books and anvils with a large Banglish and multi-language word list, muted players blocked from signs and books, a clickable `/help`, a modern `/rfperms` dashboard, and Discord cards with player heads, buttons and per-command private replies. The full list is in the [changelog](CHANGELOG.md).
+
+**Upgrading from 1.0.0:** the message and config formats changed. Rename your old `messages.yml` and `config.yml`, start the server once to generate the new ones, then copy your settings over.
+
+**Origin.** RenderfrostCore is original code, not a fork of another plugin. It is inspired by LuckPerms, LiteBans, ChatManager and EssentialsX and contains none of their code. See [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## Build
 
@@ -52,3 +65,7 @@ All nodes are listed in `plugin.yml`. Highlights: `renderfrost.ban`, `renderfros
 - Group permissions are applied as Bukkit permission attachments. Wildcards (`*`, `plugin.*`) expand over permissions plugins have registered; a plugin that checks an unregistered node will not see a wildcard grant.
 - No IP bans, no cross-server sync (single server, SQLite or MySQL).
 - Discord replies and gateway behaviour were verified by compiling, not against a live bot. Test with a staging server first.
+
+## Community
+
+[Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
